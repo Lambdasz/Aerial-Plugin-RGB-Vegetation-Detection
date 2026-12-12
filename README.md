@@ -1,72 +1,142 @@
-# RGB Vegetation Detection (Module 4)
+# RGB Vegetation Detection
 
-Plugin for the Aerial Analytics Platform, written in Rust in a functional style
-(pure calculation functions, `Result`-based errors, side effects only at the I/O edges).
-It follows the Module 2 plugin contract (`plugins/template`) and
-supports the ExG / ExR / VARI vegetation indices.
+RGB vegetation detection plugin (Module 4) for the Aerial Analytics Platform. It extracts vegetation masks and computes coverage from standard drone RGB imagery, with no NIR or multispectral sensor. Detection uses the Excess Green (ExG), Excess Red (ExR) and VARI indices. Written in Rust in a functional style: pure calculation functions, `Result`-based errors, and side effects only at the I/O edges.
 
-## Struktur dan alur analisis
+- **Plugin ID:** `rgb-vegetation-detection`
+- **Category:** `vegetation`
+- **Runtime:** Rust binary (`bin/main`)
+- **Platform module:** Module 4
 
-| File                                    | Tanggung jawab                                                                                                                                                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugin.yaml`                           | Kontrak plugin dengan Modul 2 dan contoh payload serta hasil.                                                                                                                                                               |
-| `src/main.rs` dan `src/cli.rs`          | Baca flag CLI dan teruskan `--input` serta `--output` ke controller.                                                                                                                                                        |
-| `src/controller.rs`                     | Baca payload, panggil perhitungan dan I/O, lalu tulis hasil YAML.                                                                                                                                                           |
-| `src/payload.rs`                        | Baca parameter dan metadata dari payload. Urutan batas peta adalah `image_bounds`, AOI, lalu GPS dan GSD.                                                                                                                   |
-| `src/domain/analysis.rs`                | Hitung indeks ExG, ExR, atau VARI, threshold menjadi mask, hitung statistik, dan bentuk overlay.                                                                                                                            |
-| `src/domain/geometry.rs`                | Hitung batas polygon atau batas foto dari GPS dan GSD.                                                                                                                                                                      |
-| `src/io/image_io.rs`                    | Buka JPEG, PNG, atau TIFF dan simpan mask serta overlay sebagai PNG.                                                                                                                                                        |
-| `src/contract_check.rs`                 | Pemeriksaan input murni yang disalin identik ke tiap plugin RGB: parameter payload terhadap `plugin.yaml` yang di-embed, dan penolakan JPEG yang gambarnya tidak lengkap. Dipanggil oleh `payload.rs` dan `io/image_io.rs`. |
-| `src/domain/models.rs` dan `src/lib.rs` | Definisikan tipe citra, statistik, dan error, lalu ekspor fungsi yang dipakai kedua biner.                                                                                                                                  |
-| `src/io/health.rs`                      | Baca identitas plugin dan buat respons `--healthcheck`.                                                                                                                                                                     |
-| `src/bin/experiment.rs`                 | Uji mask dari satu folder gambar dengan `detect_vegetation` yang juga dipakai controller.                                                                                                                                   |
+[![Rust](https://img.shields.io/badge/Rust-2021-8B0000?style=for-the-badge&logo=rust&logoColor=white)](https://rust-lang.org/)
+[![Cargo](https://img.shields.io/badge/Cargo-build-D2691E?style=for-the-badge&logo=rust&logoColor=white)](https://doc.rust-lang.org/cargo/)
+[![Rayon](https://img.shields.io/badge/Rayon-parallel-8B0000?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/rayon-rs/rayon)
+[![Module 4](https://img.shields.io/badge/Module-4-D2691E?style=for-the-badge&logo=leaflet&logoColor=white)](https://github.com/Lambdasz/Aerial-Analytics-Platform)
+[![Release](https://img.shields.io/github/v/release/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection?style=for-the-badge&color=8B0000&label=release)](https://github.com/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-D2691E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE.md)
+
+## Table of Contents
+
+<!-- prettier-ignore-start -->
+<!-- TOC -->
+* [RGB Vegetation Detection](#rgb-vegetation-detection)
+  * [Table of Contents](#table-of-contents)
+  * [Overview](#overview)
+  * [Supported Indices](#supported-indices)
+  * [Project Structure](#project-structure)
+  * [Build](#build)
+  * [Run](#run)
+  * [Tests](#tests)
+  * [Contract and Validation](#contract-and-validation)
+  * [Sibling Plugins](#sibling-plugins)
+  * [Copyright & License](#copyright--license)
+<!-- TOC -->
+<!-- prettier-ignore-end -->
+
+## Overview
+
+The plugin reads a YAML payload, opens the photograph, computes the selected index for each pixel, thresholds it into a binary mask, and writes a YAML result with metrics and artifacts.
 
 ```text
-main(--input, --output) → run_analysis → AnalysisRequest → load_image
+--input payload.yaml → run_analysis → AnalysisRequest → load_image
   → detect_vegetation → count_green_pixels / analyze_green_pixels
   → generate_mask_artifact / visualize_detection / save_rgb_artifact
   → bounds → result.yaml
 ```
 
-- **Input dan output.** `run_analysis` menerima path payload dan hasil. `detect_vegetation` menerima `&RgbArray`, nama metode, dan threshold, lalu mengembalikan `Result<Vec<u8>>`. Mask berisi `0/1` selama analisis dan ditulis sebagai PNG `0/255`. Metrik `green_coverage` adalah jumlah piksel vegetasi. Statistik hijau dihitung dari seluruh citra.
-- **Borrowing dan lifetime.** `AnalysisRequest<'a>` meminjam data dari `serde_json::Value` milik controller. Rust memastikan request dipakai selama JSON itu masih hidup. Analisis membaca citra dan mask melalui `&RgbArray` dan `&[u8]`. Saat eksperimen membaca PNG mask, `into_raw()` memindahkan buffer milik gambar tanpa menyalinnya.
-- **Pure function, efek samping, dan derive.** Perhitungan memakai `map`, `fold`, dan `collect` tanpa state bersama yang berubah. I/O file ada di controller, `image_io`, dan pembacaan manifest. `#[derive]` ditempatkan pada tipe yang membutuhkannya. `Copy` dipakai pada enum metode agar worker dapat memakai nilai kecil itu langsung.
-- **Rayon.** Indeks, threshold, mask, overlay, hitungan piksel, dan statistik kanal hijau memakai iterator paralel. Statistik dihitung per blok dan digabung menurut urutan citra agar hasil konsisten saat jumlah thread berubah.
+- **Input and output.** `run_analysis` takes the payload path and the result path. `detect_vegetation` takes `&RgbArray`, a method name and a threshold, then returns `Result<Vec<u8>>`. The mask holds `0/1` during the analysis and is written as a PNG with `0/255`.
+- **Mask and artifacts.** The run writes the vegetation mask, a colour overlay and a bounds file so the Map Explorer can place the layer. The full metric and artifact list is declared in [`plugin.yaml`](plugin.yaml).
+- **Borrowing and lifetime.** `AnalysisRequest<'a>` borrows data from the `serde_json::Value` owned by the controller. Analysis reads the image and the mask through `&RgbArray` and `&[u8]`.
+- **Pure functions and effects.** Calculations use `map`, `fold` and `collect`, with no shared mutable state. File I/O lives in the controller, `image_io` and the manifest reader.
+- **Rayon.** Index calculation, thresholding, mask, overlay, pixel counting and green-channel statistics use parallel iterators. Statistics are computed per block and merged in image order, so the result stays the same when the thread count changes.
 
-## Building the Binary
+## Supported Indices
+
+| Method | Formula            | Notes                                              |
+| :----- | :----------------- | :------------------------------------------------- |
+| `ExG`  | `2G - R - B`       | Default. Strong on green canopies.                 |
+| `ExR`  | `1.4R - G`         | Highlights red and senescent material.            |
+| `VARI` | `(G - R)/(G + R - B)` | Less sensitive to illumination changes.        |
+
+Threshold defaults come from the method. A `null` threshold uses the method default.
+
+## Project Structure
+
+| File                                    | Purpose                                                                                                                                                                  |
+| :-------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin.yaml`                           | Plugin contract with Module 2, plus sample payload and result fixtures                                                                                                   |
+| `src/main.rs`, `src/cli.rs`             | Read CLI flags and pass `--input` and `--output` to the controller                                                                                                       |
+| `src/controller.rs`                     | Read the payload, call the calculation and I/O steps, write the YAML result                                                                                              |
+| `src/payload.rs`                        | Read parameters and metadata. Bounds order: `image_bounds`, AOI, then GPS and GSD                                                                                        |
+| `src/domain/analysis.rs`                | Compute ExG, ExR or VARI, threshold into a mask, compute statistics, build the overlay                                                                                   |
+| `src/domain/geometry.rs`                | Compute polygon bounds or photo bounds from GPS and GSD                                                                                                                  |
+| `src/io/image_io.rs`                    | Open JPEG, PNG or TIFF and save the mask and overlay as PNG                                                                                                              |
+| `src/contract_check.rs`                 | Pure input checks copied identically into each RGB plugin: payload parameters against the embedded `plugin.yaml`, and rejection of JPEGs with an incomplete picture      |
+| `src/domain/models.rs`, `src/lib.rs`    | Image, statistics and error types, plus the functions used by both binaries                                                                                              |
+| `src/io/health.rs`                      | Read the plugin identity and build the `--healthcheck` response                                                                                                          |
+| `src/bin/experiment.rs`                 | Test masks from a folder of images with `detect_vegetation`, the same function the controller uses                                                                       |
+| `testdata/`                             | JPEG fixtures with complete and incomplete pictures                                                                                                                      |
+| `tests/`                                | Integration tests for the CLI contract                                                                                                                                    |
+
+## Build
+
+This repository is the plugin root. Build it here, then copy the binary to `bin/`, the path `plugin.yaml` points to (`bin/` is gitignored).
 
 ### Linux / macOS
 
 ```bash
-cargo build --release --manifest-path plugins/rgb-vegetation-detection/Cargo.toml
-mkdir -p plugins/rgb-vegetation-detection/bin
-cp plugins/rgb-vegetation-detection/target/release/main plugins/rgb-vegetation-detection/bin/
+cargo build --release
+mkdir -p bin
+cp target/release/main bin/
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
-cargo build --release --manifest-path plugins\rgb-vegetation-detection\Cargo.toml
-if (!(Test-Path plugins\rgb-vegetation-detection\bin)) { New-Item -ItemType Directory -Path plugins\rgb-vegetation-detection\bin }
-Copy-Item plugins\rgb-vegetation-detection\target\release\main.exe plugins\rgb-vegetation-detection\bin\
+cargo build --release
+if (!(Test-Path bin)) { New-Item -ItemType Directory -Path bin }
+Copy-Item target\release\main.exe bin\
 ```
 
-## Public functions (Module 2 interface)
-
-1. `./plugins/rgb-vegetation-detection/bin/main --healthcheck` prints a healthy/unhealthy JSON and exits 0/1.
-2. `./plugins/rgb-vegetation-detection/bin/main --input <payload.yaml> --output <result.yaml>` runs the analysis,
-   prints a completion line to stdout, and writes the YAML result file. On error it writes `status: "failure"` and exits 1.
-
-## Test locally
-
-Run from the repository root:
+## Run
 
 ```bash
-cargo test --manifest-path plugins/rgb-vegetation-detection/Cargo.toml
+# Healthcheck: prints a healthy/unhealthy JSON and exits 0/1
+./bin/main --healthcheck
 
-./plugins/rgb-vegetation-detection/bin/main --healthcheck
-
-./plugins/rgb-vegetation-detection/bin/main \
-  --input /tmp/payload.yaml \
-  --output /tmp/test_result.yaml
+# Analysis: YAML payload in, YAML result out
+./bin/main --input <payload.yaml> --output <result.yaml>
 ```
+
+On a failure the plugin writes `status: "failure"` with the reason in `error`, then exits 1. A failing plugin must never crash the host.
+
+## Tests
+
+```bash
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+## Contract and Validation
+
+`plugin.yaml` follows the Aerial Analytics Platform schema. The `--input` and `--output` files follow the platform payload and result schemas:
+
+```bash
+check-jsonschema --schemafile schemas/plugin.schema.yaml plugin.yaml
+```
+
+The schemas live in the [platform repository](https://github.com/Lambdasz/Aerial-Analytics-Platform/tree/main/schemas).
+
+## Sibling Plugins
+
+- [RGB Land-Cover Classification](https://github.com/Lambdasz/Aerial-Plugin-RGB-Landcover-Classification)
+- [Vegetation Coverage Analytics](https://github.com/Lambdasz/Aerial-Plugin-Vegetation-Coverage-Analytics)
+- [Vegetation Condition Analysis](https://github.com/Lambdasz/Aerial-Plugin-Vegetation-Condition-Analysis)
+- [Tree Detection](https://github.com/Lambdasz/Aerial-Plugin-Tree-Detection)
+- [Plugin Template](https://github.com/Lambdasz/Aerial-Plugin-Template)
+
+## Copyright & License
+
+Copyright © 2026 Lambdaz.
+
+This plugin is licensed under the MIT License. See [LICENSE.md](LICENSE.md).
