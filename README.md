@@ -12,7 +12,7 @@ RGB vegetation detection plugin (Module 4) for the Aerial Analytics Platform. It
 [![Rayon](https://img.shields.io/badge/Rayon-parallel-8B0000?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/rayon-rs/rayon)
 [![Module 4](https://img.shields.io/badge/Module-4-D2691E?style=for-the-badge&logo=leaflet&logoColor=white)](https://github.com/Lambdasz/Aerial-Analytics-Platform)
 [![Release](https://img.shields.io/github/v/release/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection?style=for-the-badge&color=8B0000&label=release)](https://github.com/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-D2691E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE.md)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-D2691E?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE.md)
 
 ## Table of Contents
 
@@ -139,4 +139,4 @@ The schemas live in the [platform repository](https://github.com/Lambdasz/Aerial
 
 Copyright © 2026 Lambdaz.
 
-This plugin is licensed under the MIT License. See [LICENSE.md](LICENSE.md).
+This plugin is licensed under the GNU General Public License v3.0 or later. See [LICENSE.md](LICENSE.md).
