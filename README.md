@@ -29,6 +29,7 @@ RGB vegetation detection plugin (Module 4) for the Aerial Analytics Platform. It
   * [Contract and Validation](#contract-and-validation)
   * [Sibling Plugins](#sibling-plugins)
   * [Copyright & License](#copyright--license)
+  * [Contributors](#contributors)
 <!-- TOC -->
 <!-- prettier-ignore-end -->
 
@@ -140,3 +141,11 @@ The schemas live in the [platform repository](https://github.com/Lambdasz/Aerial
 Copyright © 2026 Lambdaz.
 
 This plugin is licensed under the GNU General Public License v3.0 or later. See [LICENSE.md](LICENSE.md).
+
+## Contributors
+
+<p>
+  <a href="https://github.com/muhammadzaini213" title="muhammadzaini213"><img src="https://avatars.githubusercontent.com/u/163093916?s=64&v=4" width="48" height="48" alt="muhammadzaini213"></a>
+</p>
+
+Everyone who contributed to this plugin is listed in its [contributors graph](https://github.com/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection/graphs/contributors). Platform-wide credits are in the [organization profile](https://github.com/Lambdasz) and the [platform repository](https://github.com/Lambdasz/Aerial-Analytics-Platform/graphs/contributors).
