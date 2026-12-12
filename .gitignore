@@ -1,6 +1,6 @@
 target/
 **/target/
-bin/
+/bin/
 .venv/
 __pycache__/
 *.py[cod]
