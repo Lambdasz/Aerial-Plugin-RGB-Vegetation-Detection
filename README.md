@@ -1,72 +1,58 @@
-# RGB Vegetation Detection (Module 4)
+# RGB Vegetation Detection
 
-Plugin for the Aerial Analytics Platform, written in Rust in a functional style
-(pure calculation functions, `Result`-based errors, side effects only at the I/O edges).
-It follows the Module 2 plugin contract (`plugins/template`) and
-supports the ExG / ExR / VARI vegetation indices.
+An Aerial Analytics Platform plugin that extracts a vegetation mask from RGB drone imagery and
+reports green coverage. It supports the ExG, ExR and VARI indices and runs as a Rust binary.
 
-## Struktur dan alur analisis
+- **Plugin ID:** `rgb-vegetation-detection`
+- **Version:** 1.2.1
+- **Runtime:** Rust binary (`bin/main`), no Python
 
-| File                                    | Tanggung jawab                                                                                                                                                                                                                                                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugin.yaml`                           | Kontrak plugin dengan Modul 2 dan contoh payload serta hasil.                                                                                                                                                                                                                                                               |
-| `src/main.rs` dan `src/cli.rs`          | Baca flag CLI dan teruskan `--input` serta `--output` ke controller.                                                                                                                                                                                                                                                        |
-| `src/controller.rs`                     | Baca payload, panggil perhitungan dan I/O, lalu tulis hasil YAML.                                                                                                                                                                                                                                                           |
-| `src/payload.rs`                        | Baca parameter dan metadata dari payload. Urutan batas peta adalah `image_bounds`, AOI, `metadata.bounds` (footprint dari aplikasi), lalu GPS dan GSD; geometrinya dari crate bersama `aap-geo` (`crates/aap-geo`). GSD diambil dari `metadata.gsd_m` (dihitung Module 1), baru kalau tidak ada diestimasi dari ketinggian. |
-| `src/domain/analysis.rs`                | Hitung indeks ExG, ExR, atau VARI, threshold menjadi mask, hitung statistik, dan bentuk overlay.                                                                                                                                                                                                                            |
-| `src/domain/geometry.rs`                | Hitung batas polygon atau batas foto dari GPS dan GSD.                                                                                                                                                                                                                                                                      |
-| `src/io/image_io.rs`                    | Buka JPEG, PNG, atau TIFF dan simpan mask serta overlay sebagai PNG.                                                                                                                                                                                                                                                        |
-| `src/contract_check.rs`                 | Pemeriksaan input murni yang disalin identik ke tiap plugin RGB: parameter payload terhadap `plugin.yaml` yang di-embed, dan penolakan JPEG yang gambarnya tidak lengkap. Dipanggil oleh `payload.rs` dan `io/image_io.rs`.                                                                                                 |
-| `src/domain/models.rs` dan `src/lib.rs` | Definisikan tipe citra, statistik, dan error, lalu ekspor fungsi yang dipakai kedua biner.                                                                                                                                                                                                                                  |
-| `src/io/health.rs`                      | Baca identitas plugin dan buat respons `--healthcheck`.                                                                                                                                                                                                                                                                     |
-| `src/bin/experiment.rs`                 | Uji mask dari satu folder gambar dengan `detect_vegetation` yang juga dipakai controller.                                                                                                                                                                                                                                   |
+## Install
 
-```text
-main(--input, --output) → run_analysis → AnalysisRequest → load_image
-  → detect_vegetation → count_green_pixels / analyze_green_pixels
-  → generate_mask_artifact / visualize_detection / save_rgb_artifact
-  → bounds → result.yaml
-```
+1. Download `rgb-vegetation-detection-1.2.1-<os>-<arch>.zip` from the
+   [release page](https://github.com/Lambdasz/Aerial-Plugin-RGB-Vegetation-Detection/releases/tag/v1.2.1).
+2. In the app, open **Plugin Manager**, choose **Install plugin**, and pick the ZIP.
+3. Run the health check; the plugin should report *healthy*.
 
-- **Input dan output.** `run_analysis` menerima path payload dan hasil. `detect_vegetation` menerima `&RgbArray`, nama metode, dan threshold, lalu mengembalikan `Result<Vec<u8>>`. Mask berisi `0/1` selama analisis dan ditulis sebagai PNG `0/255`. Metrik `green_coverage` adalah jumlah piksel vegetasi. Statistik hijau dihitung dari seluruh citra.
-- **Borrowing dan lifetime.** `AnalysisRequest<'a>` meminjam data dari `serde_json::Value` milik controller. Rust memastikan request dipakai selama JSON itu masih hidup. Analisis membaca citra dan mask melalui `&RgbArray` dan `&[u8]`. Saat eksperimen membaca PNG mask, `into_raw()` memindahkan buffer milik gambar tanpa menyalinnya.
-- **Pure function, efek samping, dan derive.** Perhitungan memakai `map`, `fold`, dan `collect` tanpa state bersama yang berubah. I/O file ada di controller, `image_io`, dan pembacaan manifest. `#[derive]` ditempatkan pada tipe yang membutuhkannya. `Copy` dipakai pada enum metode agar worker dapat memakai nilai kecil itu langsung.
-- **Rayon.** Indeks, threshold, mask, overlay, hitungan piksel, dan statistik kanal hijau memakai iterator paralel. Statistik dihitung per blok dan digabung menurut urutan citra agar hasil konsisten saat jumlah thread berubah.
+## What it does
 
-## Building the Binary
+The plugin computes a per-pixel vegetation index (ExG by default, or ExR / VARI), thresholds it into
+a binary mask, and writes the mask, a tinted overlay and coverage statistics. Parameters:
 
-### Linux / macOS
+| Parameter        | Meaning                                              |
+| :--------------- | :--------------------------------------------------- |
+| `method`         | `exg`, `exr` or `vari`                               |
+| `threshold_value`| Index threshold; empty uses the method default       |
+
+Image bounds follow the platform order: `image_bounds`, the AOI, the app footprint
+(`metadata.bounds`), then GPS plus GSD. Geometry comes from the shared `aap-geo` crate.
+
+Outputs are `result.yaml`, `mask.png` and the detection overlay, plus metrics such as green
+coverage and the mean green value.
+
+## Command line
 
 ```bash
-cargo build --release --manifest-path plugins/rgb-vegetation-detection/Cargo.toml
-mkdir -p plugins/rgb-vegetation-detection/bin
-cp plugins/rgb-vegetation-detection/target/release/main plugins/rgb-vegetation-detection/bin/
+./bin/main --healthcheck
+./bin/main --input payload.yaml --output result.yaml
 ```
 
-### Windows (PowerShell)
+The health check prints JSON and exits 0 or 1. A run prints `PROGRESS:{json}` lines, writes
+`result.yaml`, and exits 1 with `status: failure` on error.
 
-```powershell
-cargo build --release --manifest-path plugins\rgb-vegetation-detection\Cargo.toml
-if (!(Test-Path plugins\rgb-vegetation-detection\bin)) { New-Item -ItemType Directory -Path plugins\rgb-vegetation-detection\bin }
-Copy-Item plugins\rgb-vegetation-detection\target\release\main.exe plugins\rgb-vegetation-detection\bin\
-```
+## Build from source
 
-## Public functions (Module 2 interface)
-
-1. `./plugins/rgb-vegetation-detection/bin/main --healthcheck` prints a healthy/unhealthy JSON and exits 0/1.
-2. `./plugins/rgb-vegetation-detection/bin/main --input <payload.yaml> --output <result.yaml>` runs the analysis,
-   prints a completion line to stdout, and writes the YAML result file. On error it writes `status: "failure"` and exits 1.
-
-## Test locally
-
-Run from the repository root:
+This repository contains the plugin source used for the release. Build it from an
+[Aerial Analytics Platform](https://github.com/Lambdasz/Aerial-Analytics-Platform) checkout: the
+crate uses the shared `crates/aap-geo` path dependency and the `plugins:build` script, so a clone of
+this repository alone cannot build.
 
 ```bash
-cargo test --manifest-path plugins/rgb-vegetation-detection/Cargo.toml
-
-./plugins/rgb-vegetation-detection/bin/main --healthcheck
-
-./plugins/rgb-vegetation-detection/bin/main \
-  --input /tmp/payload.yaml \
-  --output /tmp/test_result.yaml
+git clone https://github.com/Lambdasz/Aerial-Analytics-Platform.git
+cd Aerial-Analytics-Platform
+npm run plugins:build
 ```
+
+## License
+
+GNU General Public License v3.0 or later. See [LICENSE.md](LICENSE.md).
