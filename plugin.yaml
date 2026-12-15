@@ -3,7 +3,7 @@ manifest_version: 1
 metadata:
   id: rgb-vegetation-detection
   name: RGB Vegetation Detection
-  version: 1.2.2
+  version: 1.3.0
   author: Lambdasz
   license: GPL-3.0
   description: Extracts vegetation masks and calculates coverage using RGB Excess
@@ -98,7 +98,8 @@ outputs:
       label: Vegetation Index Method Used
       type: string
       unit: ""
-      description: Index used in this run (ExG/ExR/VARI/VDVI/RGRI/RGBVI), echoed from the plugin configuration
+      description:
+        Index used in this run (ExG/ExR/VARI/VDVI/RGRI/RGBVI), echoed from the plugin configuration
         for traceability.
     - key: threshold_used
       label: Threshold Value Used
