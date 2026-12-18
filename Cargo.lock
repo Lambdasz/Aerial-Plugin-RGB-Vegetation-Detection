@@ -5,6 +5,7 @@ version = 4
 [[package]]
 name = "aap-geo"
 version = "1.0.0"
+source = "git+https://github.com/Lambdasz/Aerial-Analytics-Platform?rev=bab0a3639db8fb4a85f70500f1a427beea56005b#bab0a3639db8fb4a85f70500f1a427beea56005b"
 dependencies = [
  "serde_json",
 ]
