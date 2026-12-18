@@ -13,7 +13,7 @@ name = "main"
 path = "src/main.rs"
 
 [dependencies]
-aap-geo = { path = "../../crates/aap-geo" }
+aap-geo = { git = "https://github.com/Lambdasz/Aerial-Analytics-Platform", rev = "bab0a3639db8fb4a85f70500f1a427beea56005b" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff"] }
 rayon = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
