@@ -2,13 +2,13 @@
 
 Plugin for the Aerial Analytics Platform, written in Rust in a functional style (pure calculation
 functions, `Result`-based errors, side effects only at the I/O edges). It follows the plugin
-contract in `plugins/template` and supports the ExG / ExR / VARI / VDVI / RGRI / RGBVI vegetation indices.
+contract of the [plugin template](https://github.com/Lambdasz/Aerial-Plugin-Template) and supports the ExG / ExR / VARI / VDVI / RGRI / RGBVI vegetation indices.
 
 ## Install
 
-1. Build and pack the plugin from the repository root: `npm run plugins:build && npm run plugins:pack`.
-2. Open the **Plugin Manager** in the app and install
-   `plugins/dist/rgb-vegetation-detection-1.2.1-<os>-<arch>.zip`.
+1. Download the zip for your system from this repository's
+   [Releases](../../releases) page: `rgb-vegetation-detection-<version>-<os>-<arch>.zip`.
+2. Open the **Plugin Manager** in the app and install the zip.
 3. Run the health check in the Plugin Manager before the first analysis.
 
 ## Structure and analysis flow
@@ -50,38 +50,36 @@ main(--input, --output) → run_analysis → AnalysisRequest → load_image
 
 ## Build
 
-```bash
-npm run plugins:build
-```
-
-The script builds every plugin and copies each binary to the path in its `plugin.yaml`
-(`runtime.entrypoint`, usually `bin/main`). To build this crate by hand, run from the repository
-root:
+The plugin builds from a clean clone of this repository. `aap-geo`, the platform's shared
+geometry, comes from the main repository pinned to one commit in `Cargo.toml`.
 
 ```bash
-cargo build --release --manifest-path plugins/rgb-vegetation-detection/Cargo.toml
-mkdir -p plugins/rgb-vegetation-detection/bin
-cp plugins/rgb-vegetation-detection/target/release/main plugins/rgb-vegetation-detection/bin/
+cargo build --release --bin main
+mkdir -p bin
+cp target/release/main bin/main
 ```
+
+On Windows, copy `target/release/main.exe` to `bin/main.exe`. The **Build** workflow
+(`.github/workflows/build.yml`) runs the tests and Clippy on every push, and a `v*` tag that
+matches the `plugin.yaml` version attaches zips for Linux, macOS and Windows to the release.
 
 ## Plugin contract
 
-1. `./plugins/rgb-vegetation-detection/bin/main --healthcheck` prints healthy or unhealthy JSON and
+1. `./bin/main --healthcheck` prints healthy or unhealthy JSON and
    exits 0 or 1.
-2. `./plugins/rgb-vegetation-detection/bin/main --input <payload.yaml> --output <result.yaml>` runs
+2. `./bin/main --input <payload.yaml> --output <result.yaml>` runs
    the analysis, prints a completion line to stdout, and writes the YAML result. On error it writes
    `status: "failure"` and exits 1.
 
 ## Test locally
 
-Run from the repository root:
-
 ```bash
-cargo test --manifest-path plugins/rgb-vegetation-detection/Cargo.toml
+cargo test
+cargo clippy --all-targets -- -D warnings
 
-./plugins/rgb-vegetation-detection/bin/main --healthcheck
+./bin/main --healthcheck
 
-./plugins/rgb-vegetation-detection/bin/main \
+./bin/main \
   --input /tmp/payload.yaml \
   --output /tmp/test_result.yaml
 ```
